@@ -1,3 +1,5 @@
+> ⚠️ **Deprecated (29.11.2026, D-1591).** Dieses Plugin ist ersetzt durch «Taxmod Mail Readers» (`wp_tax_api_mailreaders`) und ist auf der Site entfernt. Es wird erst wieder aktiviert, wenn es für diesen Anbieter eine API-Anbindung gibt.
+
 # Taxmod AliExpress
 
 AliExpress connection for the [Taxonomy Modeller](https://github.com/sfambach/wp-taxonomy-modeler) (WordPress plugin).
