@@ -49,6 +49,8 @@ final class Plugin
             // Stufe 2 (Stefan 18.12. «ja vor 1.0»): completes the mail readers' AliExpress proposals and fetches one order on
             // request. No duty row: the platform lists no orders, so new ones still come from the mails (D-965 needs a list).
             add_filter('taxmod_import_sources', static fn (array $sources): array => [...$sources, new AliExpressSource()]);
+            // Stefan 18.12. «ja»: the order read over MCP, without the inbox.
+            add_action('wp_abilities_api_init', static fn () => (new OrderAbility())->register());
             // After Mail Readers, which registers the same tab at 30, so the API part joins its mail part.
             add_filter('taxmod_config_tabs', [self::class, 'tab'], 31);
             add_action('admin_post_' . self::CONNECT, ListPage::acting(static fn (): string => self::connect()));

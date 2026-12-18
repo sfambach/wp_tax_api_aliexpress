@@ -32,6 +32,9 @@ AliExpress connection for the [Taxonomy Modeller](https://github.com/sfambach/wp
 Every shop connection is a module of its own (D-1006,
 [concept](https://github.com/sfambach/wp-taxonomy-modeler/blob/main/docs/pakete/import/module-schnitt.md)).
 
+- **Read ability** `taxmod-aliexpress/order` (Abilities API / MCP, read only): up to 20 orders by number with status, kind,
+  date, total, shop, tracking, shipper and lines, plus the field paths of the answer (never their values, so no address).
+
 ## Setup
 
 1. At [openservice.aliexpress.com](https://openservice.aliexpress.com) sign in with the AliExpress account, register as

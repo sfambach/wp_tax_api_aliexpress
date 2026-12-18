@@ -32,7 +32,8 @@ function wp_cache_set(string $key, mixed $value, string $group = '', int $expire
 function wp_cache_delete(string $key, string $group = ''): bool { return true; }
 function sanitize_key(string $key): string { return strtolower((string) preg_replace('/[^a-z0-9_\-]/i', '', $key)); }
 function wp_date(string $format, ?int $time = null): string { return gmdate($format, $time ?? time()); }
-function is_wp_error(mixed $thing): bool { return false; }
+function is_wp_error(mixed $thing): bool { return $thing instanceof WP_Error; }
+class WP_Error { public function __construct(public string $code = '', public string $message = '') {} }
 function wp_remote_request(string $url, array $args): array
 {
     global $sent, $answers;
@@ -52,6 +53,7 @@ use TaxApiAliexpress\WordPress\AliExpressClient;
 use TaxApiAliexpress\WordPress\Connection;
 use TaxApiAliexpress\WordPress\AliExpressSource;
 use TaxApiAliexpress\WordPress\Plugin;
+use TaxApiAliexpress\WordPress\OrderAbility;
 use Taxmod\Core\Import\OrderProposal;
 use Taxmod\Core\Import\ProposalKind;
 use Taxmod\Core\Import\ProposalLine;
@@ -123,7 +125,14 @@ try {
     $check('a search for something that is no AliExpress number is refused', true);
 }
 
+// The read ability (MCP): the order from the kept answer, no address values, a bad number answers its own error.
+$before = count($sent);
+$read   = (new OrderAbility())->run(['orders' => [$number, '12345']]);
+$check('the read ability gives status, tracking and lines from the kept answer, a bad number its error', count($sent) === $before && is_array($read)
+    && $read['orders'][$number]['tracking'] === ['LP00123456789012'] && count($read['orders'][$number]['items']) === 2 && isset($read['orders']['12345']['error']), (string) json_encode($read));
+
 $connection->disconnect();
+$check('without a grant the read ability refuses as a whole', (new OrderAbility())->run(['orders' => [$number]]) instanceof WP_Error);
 $check('withdrawing the grant drops the tokens, the app keys stay', ! $connection->isConnected() && $connection->tokens() === null && $connection->app()->values() !== null);
 
 echo $failed === 0 ? "boundary-check: green\n" : "boundary-check: {$failed} failed\n";

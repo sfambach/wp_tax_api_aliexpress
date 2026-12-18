@@ -53,5 +53,7 @@ return [
         'An AliExpress order number has 14 to 20 digits.' => 'Eine AliExpress-Bestellnummer hat 14 bis 20 Ziffern.',
         'Last completion failed (%1$s, order %2$s): %3$s' => 'Letzte Ergänzung fehlgeschlagen (%1$s, Bestellung %2$s): %3$s',
         'In the inbox, AliExpress proposals from the mails get unit prices, shop and tracking numbers from the API; «Fetch this order» brings one order by its number with its status.' => 'Im Eingang bekommen AliExpress-Vorschläge aus den Mails Einzelpreise, Shop und Sendungsnummern aus der API; «Diese Bestellung holen» bringt eine Bestellung per Nummer mit ihrem Status.',
+        'AliExpress order' => 'AliExpress-Bestellung',
+        'Reads AliExpress orders (order numbers of 14 to 20 digits, up to 20) from the AliExpress API, as «Fetch this order» in the inbox does: status, kind, order date, total and currency, shop, tracking numbers, shipping service and the items with quantity, unit price and product id, plus the paths (not the values) of every field the answer carries. Writes nothing. An order the API does not know answers its error.' => 'Liest AliExpress-Bestellungen (Bestellnummern mit 14 bis 20 Ziffern, bis zu 20) aus der AliExpress-API wie «Diese Bestellung holen» im Eingang: Status, Art, Bestelldatum, Summe und Währung, Shop, Sendungsnummern, Versanddienst und die Positionen mit Menge, Einzelpreis und Produkt-ID, dazu die Pfade (nicht die Werte) aller Felder der Antwort. Schreibt nichts. Eine Bestellung, die die API nicht kennt, liefert ihren Fehler.',
     ],
 ];
