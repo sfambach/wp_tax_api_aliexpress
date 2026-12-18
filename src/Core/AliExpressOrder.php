@@ -27,6 +27,7 @@ final class AliExpressOrder
     /**
      * @param list<array{title: string, quantity: float|null, price: string|null, currency: string, product: string}> $items
      * @param list<string>                                                                                           $tracking
+     * @param list<string>                                                                                           $paths    the answer's field paths, without values
      */
     private function __construct(
         public readonly string $number,
@@ -39,6 +40,7 @@ final class AliExpressOrder
         public readonly array $tracking,
         public readonly ?string $shipper,
         public readonly ?string $store,
+        public readonly array $paths = [],
     ) {
     }
 
@@ -102,7 +104,8 @@ final class AliExpressOrder
 
         return new self(trim($number), strtoupper(trim((string) $result['order_status'])), strtoupper(trim((string) ($result['logistics_status'] ?? ''))),
             preg_match('/^(\d{4}-\d{2}-\d{2})/', $created, $m) === 1 ? $m[1] : null,
-            $items, self::amount($total['amount'] ?? null), $currency !== '' ? $currency : ($items[0]['currency'] ?? ''), $tracking, $shipper, $store !== '' ? $store : null);
+            $items, self::amount($total['amount'] ?? null), $currency !== '' ? $currency : ($items[0]['currency'] ?? ''), $tracking, $shipper, $store !== '' ? $store : null,
+            self::paths($result));
     }
 
     /** Where the order stands, as the inbox knows kinds: cancelled, delivered, shipped (with a parcel number) or ordered. */
@@ -114,6 +117,29 @@ final class AliExpressOrder
             $this->tracking !== [] || in_array($this->status, ['WAIT_BUYER_ACCEPT_GOODS', 'SELLER_PART_SEND_GOODS'], true) => ProposalKind::Shipped,
             default => ProposalKind::Ordered,
         };
+    }
+
+    /**
+     * What the order says, for the read-only ability: the read fields and the answer's field paths (no values, so no
+     * address leaves) to check the names the module reads against what the platform really sends.
+     *
+     * @return array<string, mixed>
+     */
+    public function summary(): array
+    {
+        return [
+            'status'    => $this->status,
+            'logistics' => $this->logistics,
+            'kind'      => $this->kind()->value,
+            'date'      => $this->date,
+            'total'     => $this->total,
+            'currency'  => $this->currency,
+            'shop'      => $this->store,
+            'tracking'  => $this->tracking,
+            'shipper'   => $this->shipper,
+            'items'     => array_map(static fn (array $item): array => ['title' => $item['title'], 'quantity' => $item['quantity'], 'price' => $item['price'], 'currency' => $item['currency'], 'product' => $item['product']], $this->items),
+            'fields'    => $this->paths,
+        ];
     }
 
     /** The order as a proposal of its own, for «Fetch this order». */
@@ -243,6 +269,29 @@ final class AliExpressOrder
         $list = is_array($wrapped) && array_key_exists($key, $wrapped) ? $wrapped[$key] : $wrapped;
 
         return is_array($list) ? array_values(array_filter($list, 'is_array')) : [];
+    }
+
+    /**
+     * Every field path of an answer, lists collapsed to «[]» («child_order_list.aeop_child_order_info[].product_price.amount»).
+     *
+     * @param array<mixed> $tree
+     * @return list<string>
+     */
+    private static function paths(array $tree, string $prefix = ''): array
+    {
+        $out = [];
+
+        foreach ($tree as $key => $value) {
+            $path = array_is_list($tree) ? $prefix . '[]' : ($prefix === '' ? (string) $key : $prefix . '.' . $key);
+
+            if (is_array($value) && $value !== []) {
+                $out = [...$out, ...self::paths($value, $path)];
+            } else {
+                $out[] = $path;
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 
     private static function amount(mixed $text): ?string

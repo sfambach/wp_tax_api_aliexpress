@@ -31,6 +31,18 @@ final class AliExpressOrderTest extends TestCase
             array_map(static fn (ProposalLine $l): array => [$l->title, $l->quantity, $l->unitPrice, $l->articleNumber], $proposal->lines));
     }
 
+    public function testTheSummaryNamesFieldPathsButNoValuesOutsideTheReadOnes(): void
+    {
+        $answer = $this->answer();
+        $answer['aliexpress_trade_ds_order_get_response']['result']['receipt_address'] = ['contact_person' => 'Secret Name', 'detail_address' => 'Secret Street 1'];
+        $summary = AliExpressOrder::fromAnswer(self::NUMBER, $answer)->summary();
+
+        self::assertSame(['WAIT_BUYER_ACCEPT_GOODS', 'shipped', '4.47', 'EUR', ['LP00123456789012']], [$summary['status'], $summary['kind'], $summary['total'], $summary['currency'], $summary['tracking']]);
+        self::assertContains('child_order_list.aeop_child_order_info[].product_price.amount', $summary['fields']);
+        self::assertContains('receipt_address.contact_person', $summary['fields']);
+        self::assertStringNotContainsString('Secret', (string) json_encode($summary));
+    }
+
     public function testTheStatusNamesTheKind(): void
     {
         $answer = $this->answer();
