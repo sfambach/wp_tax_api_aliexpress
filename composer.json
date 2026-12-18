@@ -1,6 +1,6 @@
 {
     "name": "sfambach/wp-tax-api-aliexpress",
-    "description": "Taxmod AliExpress \u2014 reads AliExpress order mails for the Taxonomy Modeller.",
+    "description": "Taxmod AliExpress \u2014 AliExpress offers (Open Platform, dropshipping API) for the purchasing page of the Taxonomy Modeller.",
     "type": "wordpress-plugin",
     "license": "proprietary",
     "require": {

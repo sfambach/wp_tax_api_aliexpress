@@ -1,4 +1,5 @@
 # src/WordPress
 
-The boundary: registers the reader with Taxmod Mail (`taxmail_parsers`) and the tab «AliExpress» on the modeller's
-Configuration page. Depends on the modeller (0.1.81 or later) and, to read anything, on Taxmod Mail (0.6.0 or later).
+The boundary: `Plugin` (offers filter, the part «API» of the tab «AliExpress», the grant's way out and back),
+`AliExpressClient` (calls over the modeller's limited port, token renewal, an hour's cache) and `Connection` (keys and
+tokens sealed in the modeller's vault). Depends on the modeller named in `Plugin::MIN_MODELLER`.

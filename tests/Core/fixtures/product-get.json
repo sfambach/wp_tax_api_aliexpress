@@ -1,0 +1,5 @@
+{"aliexpress_ds_product_get_response":{"result":{"ae_item_base_info_dto":{"product_id":1005001234567890,"subject":"NE555 DIP-8 Timer IC","currency_code":"EUR"},
+"ae_item_sku_info_dtos":{"ae_item_sku_info_d_t_o":[
+{"id":"12000001","sku_price":"1.49","offer_sale_price":"1.29","sku_available_stock":340,"currency_code":"EUR","ae_sku_property_dtos":{"ae_sku_property_d_t_o":[{"sku_property_name":"Farbe","sku_property_value":"10pcs"}]}},
+{"id":"12000002","sku_price":"5.90","offer_sale_price":"4.99","sku_available_stock":0,"currency_code":"EUR","ae_sku_property_dtos":{"ae_sku_property_d_t_o":[{"sku_property_name":"Farbe","sku_property_value":"50pcs","property_value_definition_name":"50 Stück"}]}}
+]}},"rsp_code":200,"rsp_msg":"Call succeeds","request_id":"synthetic"}}

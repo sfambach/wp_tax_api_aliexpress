@@ -1,0 +1,111 @@
+<?php declare(strict_types=1);
+
+namespace TaxApiAliexpress\WordPress;
+
+use Taxmod\Core\Http\CallLimit;
+use Taxmod\Core\Http\HttpRequest;
+use Taxmod\Core\Http\HttpResponse;
+use Taxmod\Core\Http\HttpTransport;
+use Taxmod\WordPress\Http\WpHttpTransport;
+use TaxApiAliexpress\Core\AliExpressApi;
+use TaxApiAliexpress\Core\AliExpressApiError;
+
+/**
+ * The calls to AliExpress over the modeller's limited port (D-1713): the token from the grant's code, its renewal shortly
+ * before it runs out, and the searches, each answer kept for an hour per query.
+ */
+final class AliExpressClient
+{
+    private const CACHE = 3600;
+    /** Renew the access token this long before its end. */
+    private const EARLY = 600;
+
+    private readonly HttpTransport $transport;
+
+    public function __construct(private readonly Connection $connection, ?HttpTransport $transport = null)
+    {
+        // D-1713: the platform's limits on the modeller's port; no brake of the module's own.
+        $this->transport = $transport ?? WpHttpTransport::limited(
+            static fn (string $reason): \Throwable => AliExpressApiError::unreachable($reason),
+            CallLimit::perSecond('aliexpress', 1, 500),
+            static fn (string $why, CallLimit $limit): \Throwable => $why === 'day' ? AliExpressApiError::dayUsed($limit->perDay) : AliExpressApiError::busy(),
+            timeout: 15,
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>> offers, see {@see AliExpressApi::offers()}
+     */
+    public function search(string $query): array
+    {
+        [$api, $parameters] = AliExpressApi::query($query);
+        $cache              = 'taxali_s_' . md5($api . serialize($parameters));
+        $kept               = get_transient($cache);
+
+        if (is_array($kept)) {
+            return AliExpressApi::offers($api, $kept);
+        }
+
+        $answer = $this->call($api, $parameters, $this->session());
+        $offers = AliExpressApi::offers($api, $answer);
+        set_transient($cache, $answer, self::CACHE);
+
+        return $offers;
+    }
+
+    /** Turns the code of a grant into tokens and keeps them sealed; returns the account name AliExpress gives, if any. */
+    public function connect(#[\SensitiveParameter] string $code): string
+    {
+        $tokens = AliExpressApi::tokens($this->call(AliExpressApi::CREATE, ['code' => $code]), time());
+        $this->connection->keep($tokens);
+
+        return $tokens['account'];
+    }
+
+    private function session(): string
+    {
+        $tokens = $this->connection->tokens() ?? throw AliExpressApiError::notConnected();
+
+        if ($tokens['access_ends'] - self::EARLY > time()) {
+            return $tokens['access'];
+        }
+
+        if ($tokens['refresh'] === '' || ($tokens['refresh_ends'] > 0 && $tokens['refresh_ends'] <= time())) {
+            throw AliExpressApiError::notConnected();
+        }
+
+        $renewed = AliExpressApi::tokens($this->call(AliExpressApi::REFRESH, ['refresh_token' => $tokens['refresh']]), time());
+        $renewed['refresh'] = $renewed['refresh'] !== '' ? $renewed['refresh'] : $tokens['refresh'];
+        $this->connection->keep($renewed);
+
+        return $renewed['access'];
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     * @return array<string, mixed>
+     */
+    private function call(string $api, array $parameters, #[\SensitiveParameter] string $session = ''): array
+    {
+        [$key, $secret] = $this->connection->app()->values() ?? throw AliExpressApiError::noKey();
+        $body           = http_build_query(AliExpressApi::signed($api, $parameters, $key, $secret, (int) floor(microtime(true) * 1000), $session), '', '&', PHP_QUERY_RFC3986);
+
+        return self::decoded($this->transport->send(new HttpRequest('POST', AliExpressApi::url($api), ['Content-Type' => 'application/x-www-form-urlencoded;charset=utf-8', 'Accept' => 'application/json'], $body)));
+    }
+
+    /** @return array<string, mixed> */
+    private static function decoded(HttpResponse $response): array
+    {
+        $answer = $response->json();
+
+        if ($answer === []) {
+            throw AliExpressApiError::unreachable('HTTP ' . $response->status);
+        }
+
+        if ($response->status >= 400) {
+            throw AliExpressApiError::refused(AliExpressApi::errorText($answer) ?? 'HTTP ' . $response->status);
+        }
+
+        return $answer;
+    }
+}

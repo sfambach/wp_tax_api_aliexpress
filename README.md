@@ -1,25 +1,43 @@
-> ⚠️ **Deprecated (29.11.2026, D-1591).** Dieses Plugin ist ersetzt durch «Taxmod Mail Readers» (`wp_tax_api_mailreaders`) und ist auf der Site entfernt. Es wird erst wieder aktiviert, wenn es für diesen Anbieter eine API-Anbindung gibt.
-
 # Taxmod AliExpress
 
 AliExpress connection for the [Taxonomy Modeller](https://github.com/sfambach/wp-taxonomy-modeler) (WordPress plugin).
 
-**Status 0.0.1 (needs modeller 0.1.81 and [Taxmod Mail](https://github.com/sfambach/wp_tax_mail) 0.6.0 or later):
-reads order confirmations, shipping and delivery mails from the mailbox of Taxmod Mail and hands them to the modeller's inbox. A shipping mail carries no order date.**
+**Status (needs the modeller named in `Plugin::MIN_MODELLER`; Taxmod Stock with `breaks`):**
 
-Every shop connection is a module of its own, whether it reads mails or an API; Taxmod Mail only fetches and files
-the mails (D-1006, [concept](https://github.com/sfambach/wp-taxonomy-modeler/blob/main/docs/pakete/import/module-schnitt.md)).
-The reader moved here from Taxmod Mail unchanged.
+- **Offers from the AliExpress Open Platform** (dropshipping API). With an app's key and secret and the account's grant
+  (OAuth), the purchasing page «Einkauf» of [Taxmod Stock](https://github.com/sfambach/wp_tax_stock) shows AliExpress
+  offers per position in the AliExpress column (filter `taxmod_supplier_offers`, D-1027 E6):
+  - words → `aliexpress.ds.text.search` (up to 10 products, the price AliExpress shows for Germany in euro);
+  - an AliExpress product id (digits only) → `aliexpress.ds.product.get`, one offer per variant with its price and stock.
+  - Prices are per piece of the listing (one break from 1), **shipping not included**; a search is kept for an hour.
+- Calls go through the modeller's limited port (D-1713: 1 call a second, 500 a day). App key, app secret and the tokens
+  are sealed in the modeller's vault (D-951); key and secret may come from `TAXALIEXPRESS_APP_KEY` /
+  `TAXALIEXPRESS_APP_SECRET` in wp-config.php (D-944). The access token is renewed with the refresh token shortly before
+  it runs out.
+- The tab «AliExpress» (Logistik › Einstellungen › Module) joins the mail part of
+  [Taxmod Mail Readers](https://github.com/sfambach/wp_tax_api_mailreaders), which reads AliExpress's mails since D-1591;
+  the mail reader that lived here up to 0.0.7 moved there.
+- **Not:** ordering through the API (orders are sent by hand), order status and tracking (next step, once tried with a
+  real order), shipping costs.
+
+Every shop connection is a module of its own (D-1006,
+[concept](https://github.com/sfambach/wp-taxonomy-modeler/blob/main/docs/pakete/import/module-schnitt.md)).
 
 ## Setup
 
-1. Install and set up Taxmod Mail (mailbox access).
-2. Activate this module. *Taxonomy Modeller → Configuration → AliExpress* shows under «Mail» which mails it reads.
+1. At [openservice.aliexpress.com](https://openservice.aliexpress.com) sign in with the AliExpress account, register as
+   a developer and create an app of the kind «Dropshipping».
+2. Activate this module. *Logistik › Einstellungen › Module › AliExpress*: copy the **Callback URL** shown there into the
+   app's settings.
+3. Enter the app key and app secret, save, then click **Grant access** and allow the app on AliExpress's page; you come
+   back to the tab. (If the way back fails, paste the `code` from the address AliExpress opened into «Authorization code».)
+4. Try the test search with words or a product id.
 
 ## Development
 
-`composer install`, then `vendor/bin/phpunit` (core suite, no WordPress). The sample mails in `tests/Core/fixtures`
-are synthetic.
+`composer install` (or `COMPOSER=composer.dev.json` with a local modeller checkout), then `vendor/bin/phpunit` (core
+suite, no WordPress), `php scripts/dev/load-order-check.php` and `php scripts/dev/boundary-check.php` (vault, port,
+token renewal and filter with WordPress's storage and HTTP replaced). The answers in `tests/Core/fixtures` are synthetic.
 
 ## License
 
