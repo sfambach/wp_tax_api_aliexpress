@@ -17,7 +17,7 @@ use TaxApiAliexpress\Core\AliExpressApiError;
  */
 final class Plugin
 {
-    public const VERSION = '0.0.9';
+    public const VERSION = '0.0.10';
     /**
      * The oldest modeller this release stands on (U3, W1-07): the gate asks it and the notice names it, so the two cannot
      * drift. A plain string — read before the modeller is loaded, it must name none of its classes (outage of 26.11.2026).
@@ -46,6 +46,9 @@ final class Plugin
             }
 
             add_filter('taxmod_supplier_offers', [self::class, 'offers'], 10, 2);
+            // Stufe 2 (Stefan 18.12. «ja vor 1.0»): completes the mail readers' AliExpress proposals and fetches one order on
+            // request. No duty row: the platform lists no orders, so new ones still come from the mails (D-965 needs a list).
+            add_filter('taxmod_import_sources', static fn (array $sources): array => [...$sources, new AliExpressSource()]);
             // After Mail Readers, which registers the same tab at 30, so the API part joins its mail part.
             add_filter('taxmod_config_tabs', [self::class, 'tab'], 31);
             add_action('admin_post_' . self::CONNECT, ListPage::acting(static fn (): string => self::connect()));
@@ -142,6 +145,17 @@ final class Plugin
         }
 
         $html .= ListPage::settings($rows);
+        $failed = get_option(AliExpressSource::ERROR_OPTION);
+
+        if (is_array($failed) && isset($failed['order'], $failed['message'])) {
+            $html .= '<div class="notice notice-warning inline"><p>' . esc_html(sprintf(
+                /* translators: 1: time, 2: order number, 3: the reason */
+                __('Last completion failed (%1$s, order %2$s): %3$s', 'taxapialiexpress'),
+                (string) ($failed['at'] ?? ''),
+                (string) $failed['order'],
+                (string) $failed['message']
+            )) . '</p></div>';
+        }
 
         $query = isset($_GET['taxapialiexpress_test']) ? sanitize_text_field(wp_unslash((string) $_GET['taxapialiexpress_test'])) : '';
         $html .= '<h3>' . esc_html__('Test search', 'taxapialiexpress') . '</h3><p>' . ListPage::field(InputKind::Line, '', $query === '' ? 'NE555 DIP-8' : $query, ['id' => 'taxapialiexpress_test', 'placeholder' => 'NE555 DIP-8 / 1005006123456789']) . ' '
@@ -266,7 +280,7 @@ final class Plugin
         return \Taxmod\WordPress\Admin\SettingsScreen::tabUrl(self::TAB);
     }
 
-    private static function message(AliExpressApiError $e): string
+    public static function message(AliExpressApiError $e): string
     {
         return match ($e->reason) {
             'no_key'        => __('No AliExpress app key stored.', 'taxapialiexpress'),
@@ -289,6 +303,7 @@ final class Plugin
             . esc_html__('Enter its app key and app secret under «API» and save.', 'taxapialiexpress') . '</li><li>'
             . esc_html__('Click «Grant access» and allow the app on AliExpress’s page; you come back here.', 'taxapialiexpress') . '</li><li>'
             . esc_html__('Try the test search, with words or an AliExpress product id.', 'taxapialiexpress') . '</li></ol><p>'
+            . esc_html__('In the inbox, AliExpress proposals from the mails get unit prices, shop and tracking numbers from the API; «Fetch this order» brings one order by its number with its status.', 'taxapialiexpress') . '</p><p>'
             . esc_html__('The purchasing page of Taxmod Stock then shows AliExpress offers per position: price per variant in euro for Germany, shipping not included. A search is kept for an hour. Nothing is ordered through the API.', 'taxapialiexpress') . '</p>';
     }
 }

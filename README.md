@@ -17,8 +17,17 @@ AliExpress connection for the [Taxonomy Modeller](https://github.com/sfambach/wp
 - The tab «AliExpress» (Logistik › Einstellungen › Module) joins the mail part of
   [Taxmod Mail Readers](https://github.com/sfambach/wp_tax_api_mailreaders), which reads AliExpress's mails since D-1591;
   the mail reader that lived here up to 0.0.7 moved there.
-- **Not:** ordering through the API (orders are sent by hand), order status and tracking (next step, once tried with a
-  real order), shipping costs.
+- **Orders (step 2, Stefan 18.12.2026 «ja vor 1.0»)** — a source of the modeller's inbox (`taxmod_import_sources`):
+  - *Completion* (`EnrichingSource`): AliExpress proposals of [Mail Readers](https://github.com/sfambach/wp_tax_api_mailreaders)
+    get from `aliexpress.trade.ds.order.get` the unit prices (the mails name only the total), product ids, the shop,
+    tracking numbers and the shipping service. The API is the truth for the prices (D-950), but only when every line of
+    the mail finds its item — mail euros are never mixed with API prices of another currency. Lines are found by
+    product id, else by shared title words; nothing is added, the kind stays the mail's.
+  - *«Fetch this order»* (`SearchingSource`): one order by its number, with lines, prices, total, shop, tracking and
+    its status as the proposal's kind (ordered, shipped, delivered, cancelled).
+  - No duty row: the platform lists no orders of a buyer, so new orders still come from the mails; an answer is kept
+    ten minutes. A failed completion leaves the proposal as it is and shows in the tab.
+- **Not:** ordering through the API (orders are sent by hand), shipping costs per offer.
 
 Every shop connection is a module of its own (D-1006,
 [concept](https://github.com/sfambach/wp-taxonomy-modeler/blob/main/docs/pakete/import/module-schnitt.md)).
@@ -37,7 +46,7 @@ Every shop connection is a module of its own (D-1006,
 
 `composer install` (or `COMPOSER=composer.dev.json` with a local modeller checkout), then `vendor/bin/phpunit` (core
 suite, no WordPress), `php scripts/dev/load-order-check.php` and `php scripts/dev/boundary-check.php` (vault, port,
-token renewal and filter with WordPress's storage and HTTP replaced). The answers in `tests/Core/fixtures` are synthetic.
+token renewal, filter and inbox source with WordPress's storage and HTTP replaced). The answers in `tests/Core/fixtures` are synthetic.
 
 ## License
 

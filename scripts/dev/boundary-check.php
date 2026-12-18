@@ -50,7 +50,11 @@ require $root . '/vendor/autoload.php';
 use TaxApiAliexpress\Core\AliExpressApi;
 use TaxApiAliexpress\WordPress\AliExpressClient;
 use TaxApiAliexpress\WordPress\Connection;
+use TaxApiAliexpress\WordPress\AliExpressSource;
 use TaxApiAliexpress\WordPress\Plugin;
+use Taxmod\Core\Import\OrderProposal;
+use Taxmod\Core\Import\ProposalKind;
+use Taxmod\Core\Import\ProposalLine;
 
 $failed = 0;
 $check  = static function (string $what, bool $ok, string $detail = '') use (&$failed): void {
@@ -96,6 +100,28 @@ $check('a product id asks for that product with the new session', $call['method'
 $answers = [$answer(['error_response' => ['code' => '27', 'msg' => 'Invalid session']])];
 $offers  = Plugin::offers(['list' => []], 'LM317 TO-220');
 $check('a refusal reaches the page under errors', ($offers['errors']['AliExpress'] ?? '') === 'AliExpress refused: Invalid session (27)', (string) json_encode($offers));
+
+// Stufe 2: the inbox's search brings one order, its completion fills a mail's proposal; both ask the platform once.
+$number  = '3066724283617970';
+$answers = [$answer($fixture('order-get.json'))];
+$source  = new AliExpressSource();
+$batch   = $source->search(' ' . $number . ' ');
+parse_str((string) end($sent)['body'], $call);
+$check('«Fetch this order» brings the order with its status, signed, with the session', count($batch->proposals) === 1 && $batch->proposals[0]->proposal->kind === ProposalKind::Shipped
+    && $call['method'] === 'aliexpress.trade.ds.order.get' && $call['session'] === 'acc-2' && $signed(end($sent), 'aliexpress.trade.ds.order.get'));
+$before = count($sent);
+$done   = $source->enrich(new OrderProposal('AliExpress', $number, ProposalKind::Ordered, null, 'EUR', [new ProposalLine('NE555 DIP-8 Timer IC', 2.0), new ProposalLine('DIP-8 IC Sockel Präzision', 1.0)], total: '4.47'));
+$check('the completion of the mail proposal comes from the kept answer and adds prices and tracking', count($sent) === $before && $done !== null
+    && array_map(static fn (ProposalLine $l): ?string => $l->unitPrice, $done->lines) === ['1.29', '1.89'] && $done->trackingNumbers === ['LP00123456789012']);
+$answers = [$answer(['error_response' => ['code' => '27', 'msg' => 'Invalid session']])];
+$check('a failed completion leaves the proposal and is shown in the tab', $source->enrich(new OrderProposal('AliExpress', '3066724283617971', ProposalKind::Ordered)) === null
+    && (get_option(AliExpressSource::ERROR_OPTION)['order'] ?? '') === '3066724283617971');
+try {
+    $source->search('W2026');
+    $check('a search for something that is no AliExpress number is refused', false);
+} catch (\InvalidArgumentException) {
+    $check('a search for something that is no AliExpress number is refused', true);
+}
 
 $connection->disconnect();
 $check('withdrawing the grant drops the tokens, the app keys stay', ! $connection->isConnected() && $connection->tokens() === null && $connection->app()->values() !== null);

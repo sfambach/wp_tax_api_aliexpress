@@ -49,5 +49,9 @@ return [
         'run "composer install" in the plugin folder — the autoloader is missing.' => 'im Plugin-Ordner «composer install» ausführen — der Autoloader fehlt.',
         'stored — leave empty to keep it' => 'gespeichert — leer lassen, um ihn zu behalten',
         'the account' => 'dem Konto',
+        'AliExpress' => 'AliExpress',
+        'An AliExpress order number has 14 to 20 digits.' => 'Eine AliExpress-Bestellnummer hat 14 bis 20 Ziffern.',
+        'Last completion failed (%1$s, order %2$s): %3$s' => 'Letzte Ergänzung fehlgeschlagen (%1$s, Bestellung %2$s): %3$s',
+        'In the inbox, AliExpress proposals from the mails get unit prices, shop and tracking numbers from the API; «Fetch this order» brings one order by its number with its status.' => 'Im Eingang bekommen AliExpress-Vorschläge aus den Mails Einzelpreise, Shop und Sendungsnummern aus der API; «Diese Bestellung holen» bringt eine Bestellung per Nummer mit ihrem Status.',
     ],
 ];
