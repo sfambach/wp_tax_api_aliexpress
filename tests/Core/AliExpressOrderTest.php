@@ -80,6 +80,22 @@ final class AliExpressOrderTest extends TestCase
         self::assertSame(['LP00123456789012'], $done->trackingNumbers);
     }
 
+    public function testAMailWithFewerLinesThanTheOrderKeepsItsMoney(): void
+    {
+        // Earth e2e 18.12.: one mail line in CNY, total 30.00; the order has two items — 4.47 EUR would not fit the line.
+        $mail = new OrderProposal('AliExpress', self::NUMBER, ProposalKind::Ordered, null, 'CNY', [new ProposalLine('NE555 DIP-8 Timer IC', 2.0, '15.00')], total: '30.00');
+        $done = $this->order()->complete($mail);
+
+        self::assertNotNull($done);
+        self::assertSame(['CNY', '30.00', ['15.00']], [$done->currency, $done->total, array_map(static fn (ProposalLine $l): ?string => $l->unitPrice, $done->lines)]);
+        self::assertSame(['LP00123456789012'], $done->trackingNumbers);
+
+        // Without any money it gets the unit price it can, but no total of the whole order.
+        $bare = $this->order()->complete(new OrderProposal('AliExpress', self::NUMBER, ProposalKind::Shipped, null, 'EUR', [new ProposalLine('NE555 DIP-8 Timer IC', 2.0)]));
+        self::assertNotNull($bare);
+        self::assertSame([['1.29'], null], [array_map(static fn (ProposalLine $l): ?string => $l->unitPrice, $bare->lines), $bare->total]);
+    }
+
     public function testAnUnknownOrderIsARefusal(): void
     {
         $this->expectException(AliExpressApiError::class);

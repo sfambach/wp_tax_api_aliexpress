@@ -155,13 +155,19 @@ final class AliExpressOrder
             $found  += $price === null ? 0 : 1;
         }
 
-        // Prices of the API only when every line got one: a mix of mail euros and API dollars would be wrong.
-        $priced = $found > 0 && $found === count($proposal->lines);
-        $row    = $proposal->toArray();
+        // The API's money only when mail and order are the same: every mail line got its price and no item is left over.
+        // A mail with fewer lines than the order (e2e 18.12.: 1 line in CNY, order of 2 items) keeps its own money —
+        // the order's total would not fit its lines, and mixing currencies would be wrong.
+        $whole = $found > 0 && $found === count($proposal->lines) && $free === [];
+        $row   = $proposal->toArray();
 
-        if ($priced || ! self::hasMoney($proposal)) {
+        if ($whole) {
             $row['lines']    = array_map(static fn (ProposalLine $l): array => $l->toArray(), $lines);
             $row['total']    = $this->total ?? $proposal->total;
+            $row['currency'] = $this->currency !== '' ? $this->currency : $proposal->currency;
+        } elseif ($found > 0 && ! self::hasMoney($proposal)) {
+            // A mail without any money gets the unit prices it can, in the order's currency, but no total.
+            $row['lines']    = array_map(static fn (ProposalLine $l): array => $l->toArray(), $lines);
             $row['currency'] = $this->currency !== '' ? $this->currency : $proposal->currency;
         }
 
