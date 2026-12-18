@@ -1,6 +1,0 @@
-{"aliexpress_ds_text_search_response":{"code":"0","data":{"totalCount":2,"pageIndex":1,"pageSize":10,"products":{"selection_search_product":[
-{"itemId":"1005001234567890","title":"10 Stück NE555 DIP-8 Timer IC","salePrice":"1,49","salePriceCurrency":"EUR","targetSalePrice":"1.29","targetSalePriceCurrency":"EUR","itemMainPic":"https://ae01.alicdn.com/kf/S1.jpg"},
-{"itemId":"1005009876543210","title":"NE555P Original","salePrice":"EUR 2.10","salePriceCurrency":"EUR"},
-{"itemId":"","title":"no id","salePrice":"1.00"},
-{"itemId":"1005000000000001","title":"no price"}
-]}},"request_id":"synthetic"}}
