@@ -180,17 +180,53 @@ final class AliExpressApi
             }
 
             $id    = self::first($item, ['itemId', 'item_id', 'product_id', 'productId']);
-            $price = self::amount(self::first($item, ['targetSalePrice', 'salePrice', 'target_sale_price', 'sale_price']));
+            $price = self::searchPrice($item);
 
             if ($id === '' || $price === null) {
                 continue;
             }
 
-            $out[] = self::offer($id, self::first($item, ['title', 'subject', 'product_title']), null, $price,
-                self::first($item, ['targetSalePriceCurrency', 'salePriceCurrency', 'target_sale_price_currency']) ?: self::CURRENCY);
+            $out[] = self::offer($id, self::first($item, ['title', 'subject', 'product_title']), null, $price[0], $price[1]);
         }
 
         return $out;
+    }
+
+    /**
+     * A search hit's price with the currency it is really in. The hit carries the shop's own price in CNY (`salePrice`,
+     * `salePriceCurrency`) and the one for the asked market (`targetSalePrice`), whose currency stands in
+     * `targetOriginalPriceCurrency` or `originMinPrice.currencyCode` — 0.0.8 paired the target amount with
+     * `salePriceCurrency` and showed euro amounts as CNY (Stefan 18.12.). Euro first, else US dollar, else what there is.
+     *
+     * @param array<string, mixed> $item
+     * @return array{0: string, 1: string}|null
+     */
+    private static function searchPrice(array $item): ?array
+    {
+        // originMinPrice comes as an object or as its JSON text.
+        $origin = $item['originMinPrice'] ?? [];
+        $origin = is_string($origin) ? json_decode($origin, true) : $origin;
+        $origin = is_array($origin) ? $origin : [];
+        $pairs  = [];
+
+        foreach ([
+            [self::first($item, ['targetSalePrice', 'target_sale_price']), self::first($item, ['targetSalePriceCurrency', 'targetOriginalPriceCurrency', 'target_sale_price_currency']) ?: self::first($origin, ['currencyCode'])],
+            [self::first($item, ['salePrice', 'sale_price']), self::first($item, ['salePriceCurrency', 'sale_price_currency'])],
+        ] as [$text, $currency]) {
+            $amount = self::amount($text);
+
+            if ($amount !== null && $currency !== '') {
+                $pairs[strtoupper($currency)] ??= $amount;
+            }
+        }
+
+        foreach ([self::CURRENCY, 'USD'] as $wanted) {
+            if (isset($pairs[$wanted])) {
+                return [$pairs[$wanted], $wanted];
+            }
+        }
+
+        return $pairs === [] ? null : [reset($pairs), (string) key($pairs)];
     }
 
     /**

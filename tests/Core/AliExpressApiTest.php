@@ -48,14 +48,18 @@ final class AliExpressApiTest extends TestCase
         AliExpressApi::query(' x ');
     }
 
-    public function testASearchBecomesOffers(): void
+    public function testASearchBecomesOffersInTheTargetCurrency(): void
     {
         $offers = AliExpressApi::offers(AliExpressApi::SEARCH, $this->fixture('text-search-ne555.json'));
 
-        self::assertCount(2, $offers);
+        self::assertCount(3, $offers);
         self::assertSame(['AliExpress', '1005001234567890', '10 Stück NE555 DIP-8 Timer IC', null, [[1, '1.29']], 'EUR', 'https://de.aliexpress.com/item/1005001234567890.html'],
             [$offers[0]['merchant'], $offers[0]['number'], $offers[0]['description'], $offers[0]['stock'], $offers[0]['breaks'], $offers[0]['currency'], $offers[0]['url']]);
+        // Stefan 18.12. «ali api zeigt währung cny an»: the target amount goes with the target currency, never with salePriceCurrency.
         self::assertSame([[1, '2.1']], $offers[1]['breaks']);
+        self::assertSame('EUR', $offers[1]['currency']);
+        // Only the shop's own price: it stays in its own currency (the purchasing page converts by ECB rate).
+        self::assertSame([[[1, '9.9']], 'CNY'], [$offers[2]['breaks'], $offers[2]['currency']]);
     }
 
     public function testAProductGivesOneOfferPerVariant(): void
