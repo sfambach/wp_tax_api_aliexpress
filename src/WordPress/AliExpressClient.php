@@ -9,6 +9,7 @@ use Taxmod\Core\Http\HttpTransport;
 use Taxmod\WordPress\Http\WpHttpTransport;
 use TaxApiAliexpress\Core\AliExpressApi;
 use TaxApiAliexpress\Core\AliExpressApiError;
+use TaxApiAliexpress\Core\AliExpressOrder;
 
 /**
  * The calls to AliExpress over the modeller's limited port (D-1713): the token from the grant's code, its renewal shortly
@@ -17,6 +18,7 @@ use TaxApiAliexpress\Core\AliExpressApiError;
 final class AliExpressClient
 {
     private const CACHE = 3600;
+    private const ORDER_CACHE = 600;
     /** Renew the access token this long before its end. */
     private const EARLY = 600;
 
@@ -51,6 +53,18 @@ final class AliExpressClient
         set_transient($cache, $answer, self::CACHE);
 
         return $offers;
+    }
+
+    /** One order, as the platform tells it; kept ten minutes, so the inbox's search and completion ask once. */
+    public function order(string $number): AliExpressOrder
+    {
+        $cache = 'taxali_o_' . md5(trim($number));
+        $kept  = get_transient($cache);
+        $answer = is_array($kept) ? $kept : $this->call(AliExpressOrder::API, AliExpressOrder::query($number), $this->session());
+        $order  = AliExpressOrder::fromAnswer($number, $answer);
+        set_transient($cache, $answer, self::ORDER_CACHE);
+
+        return $order;
     }
 
     /** Turns the code of a grant into tokens and keeps them sealed; returns the account name AliExpress gives, if any. */
