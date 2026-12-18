@@ -79,7 +79,7 @@ $check('tokens are sealed in the vault', ! str_contains(serialize($options), 'ac
 $answers = [$answer($fixture('text-search-ne555.json'))];
 $offers  = Plugin::offers(['list' => [['merchant' => 'TME']]], 'NE555 DIP-8');
 parse_str((string) $sent[1]['body'], $call);
-$check('a search adds AliExpress offers to those of others', count($offers['list']) === 3 && $offers['list'][1]['merchant'] === 'AliExpress' && ! isset($offers['errors']));
+$check('a search adds AliExpress offers to those of others', count($offers['list']) === 4 && $offers['list'][1]['merchant'] === 'AliExpress' && $offers['list'][1]['currency'] === 'EUR' && ! isset($offers['errors']));
 $check('the search is a signed business call with the session', $sent[1]['url'] === 'https://api-sg.aliexpress.com/sync' && $call['method'] === AliExpressApi::SEARCH && $call['session'] === 'acc-1' && $signed($sent[1], AliExpressApi::SEARCH));
 $before = count($sent);
 Plugin::offers([], 'NE555 DIP-8');

@@ -17,7 +17,7 @@ use TaxApiAliexpress\Core\AliExpressApiError;
  */
 final class Plugin
 {
-    public const VERSION = '0.0.8';
+    public const VERSION = '0.0.9';
     /**
      * The oldest modeller this release stands on (U3, W1-07): the gate asks it and the notice names it, so the two cannot
      * drift. A plain string — read before the modeller is loaded, it must name none of its classes (outage of 26.11.2026).
