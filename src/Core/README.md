@@ -1,5 +1,6 @@
 # src/Core
 
-The AliExpress mail reader (`AliExpressMailParser`): recognises AliExpress's mails and reads order confirmations, shipping and delivery mails into an order proposal.
-Plain PHP 8.2, **no WordPress call**; it implements the modeller's contract `Taxmod\Core\Import\Mail\OrderMailParser`.
+The AliExpress Open Platform for dropshippers (`AliExpressApi`): signature (HMAC-SHA256), the grant's address, tokens,
+the two reads (word search, product with variants) and their answers as offers; `AliExpressApiError` says why a call gave
+nothing. Plain PHP 8.2, **no WordPress call**.
 Concept: [`docs/pakete/import/module-schnitt.md`](https://github.com/sfambach/wp-taxonomy-modeler/blob/main/docs/pakete/import/module-schnitt.md).

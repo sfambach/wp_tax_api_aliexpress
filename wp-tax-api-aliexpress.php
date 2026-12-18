@@ -2,7 +2,7 @@
 
 /**
  * Plugin Name:       Taxmod AliExpress
- * Description:       Reads AliExpress order mails from the mailbox of Taxmod Mail and hands them to the inbox of the Taxonomy Modeller.
+ * Description:       AliExpress for the Taxonomy Modeller: offers from the AliExpress Open Platform (dropshipping API) for the purchasing page.
  * Version:           0.0.7
  * Requires at least: 6.9
  * Requires PHP:      8.2
