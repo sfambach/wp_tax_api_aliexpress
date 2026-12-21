@@ -154,12 +154,20 @@ final class AliExpressOrder
     /**
      * A mail's proposal completed: unit prices of the lines found among the items (the API's, in the order's currency,
      * replace the mail's estimate), total, currency, order date, shop, tracking numbers and service. Lines stay as the
-     * mail has them otherwise; nothing is added, the kind stays the mail's. Null when nothing changes.
+     * mail has them otherwise; the kind stays the mail's. Null when nothing changes.
+     *
+     * A mail without any item (the confirmation since 2026-12 shows pictures only, no titles) takes the order's items:
+     * without lines the inbox never starts the order, and every later mail of it waits for an order that never comes
+     * (2026-12-21).
      */
     public function complete(OrderProposal $proposal): ?OrderProposal
     {
         if (trim($proposal->orderNumber) !== $this->number) {
             return null;
+        }
+
+        if ($proposal->lines === [] && $this->items !== []) {
+            return $this->filled($proposal);
         }
 
         $free  = $this->items;
@@ -204,6 +212,21 @@ final class AliExpressOrder
         $completed           = OrderProposal::fromArray($row);
 
         return $completed->toArray() === $proposal->toArray() ? null : $completed;
+    }
+
+    /** A mail proposal without lines, given the order's items, money, shop and tracking; kind, source and mail id stay. */
+    private function filled(OrderProposal $proposal): OrderProposal
+    {
+        $row             = $proposal->toArray();
+        $row['lines']    = array_map(fn (array $item): array => (new ProposalLine($item['title'], $item['quantity'], $this->priceIn($item), $item['product'] !== '' ? $item['product'] : null))->toArray(), $this->items);
+        $row['total']    = $this->total ?? $proposal->total;
+        $row['currency'] = $this->currency !== '' ? $this->currency : $proposal->currency;
+        $row['order_date']   = $proposal->orderDate ?? $this->date;
+        $row['counterparty'] = $proposal->counterparty ?? $this->store;
+        $row['tracking']     = array_values(array_unique([...$proposal->trackingNumbers, ...$this->tracking]));
+        $row['shipper']      = $proposal->shipper ?? $this->shipper;
+
+        return OrderProposal::fromArray($row);
     }
 
     /** @param array{price: string|null, currency: string} $item */
