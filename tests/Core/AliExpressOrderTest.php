@@ -108,6 +108,25 @@ final class AliExpressOrderTest extends TestCase
         self::assertSame([['1.29'], null], [array_map(static fn (ProposalLine $l): ?string => $l->unitPrice, $bare->lines), $bare->total]);
     }
 
+    public function testAMailWithoutItemsTakesTheOrdersItems(): void
+    {
+        // The confirmation since 2026-12 names the order and its sum only (2026-12-21).
+        $mail = new OrderProposal('AliExpress', self::NUMBER, ProposalKind::Ordered, '2026-12-01', 'EUR', [], total: '4.47', source: 'mail', externalId: '<m@aliexpress>');
+        $done = $this->order()->complete($mail);
+
+        self::assertNotNull($done);
+        self::assertSame([['10 Stück NE555 DIP-8 Timer IC', 2.0, '1.29', '1005001234567890'], ['DIP-8 IC Sockel Präzision 20 Stück', 1.0, '1.89', '1005009876543210']],
+            array_map(static fn (ProposalLine $l): array => [$l->title, $l->quantity, $l->unitPrice, $l->articleNumber], $done->lines));
+        self::assertSame([ProposalKind::Ordered, 'EUR', '4.47', '2026-12-01', 'Synthetic Electronic Store', ['LP00123456789012'], 'mail', '<m@aliexpress>'],
+            [$done->kind, $done->currency, $done->total, $done->orderDate, $done->counterparty, $done->trackingNumbers, $done->source, $done->externalId]);
+        self::assertNull($this->order()->complete($done), 'a completed proposal has nothing more to add');
+
+        // A status mail of the same order without items is filled the same way and keeps its kind.
+        $shipped = $this->order()->complete(new OrderProposal('AliExpress', self::NUMBER, ProposalKind::Shipped, null, 'EUR', []));
+        self::assertNotNull($shipped);
+        self::assertSame([ProposalKind::Shipped, 2], [$shipped->kind, count($shipped->lines)]);
+    }
+
     public function testAnUnknownOrderIsARefusal(): void
     {
         $this->expectException(AliExpressApiError::class);
