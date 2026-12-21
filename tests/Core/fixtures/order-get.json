@@ -1,8 +1,0 @@
-{"aliexpress_trade_ds_order_get_response":{"result":{"gmt_create":"2026-12-01 18:22:05","order_status":"WAIT_BUYER_ACCEPT_GOODS","logistics_status":"SELLER_SEND_GOODS",
-"order_amount":{"amount":"4.47","currency_code":"EUR"},
-"store_info":{"store_id":1234567,"store_name":"Synthetic Electronic Store"},
-"child_order_list":{"aeop_child_order_info":[
-{"product_id":1005001234567890,"product_name":"10 Stück NE555 DIP-8 Timer IC","product_count":2,"product_price":{"amount":"1.29","currency_code":"EUR"}},
-{"product_id":1005009876543210,"product_name":"DIP-8 IC Sockel Präzision 20 Stück","product_count":1,"product_price":{"amount":"1.89","currency_code":"EUR"}}
-]},
-"logistics_info_list":{"aeop_order_logistics_info":[{"logistics_no":"LP00123456789012","logistics_service":"AliExpress Standard Shipping"}]}},"request_id":"synthetic"}}
