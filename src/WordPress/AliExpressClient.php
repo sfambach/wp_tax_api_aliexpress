@@ -9,6 +9,7 @@ use Taxmod\Core\Http\HttpTransport;
 use Taxmod\WordPress\Http\WpHttpTransport;
 use TaxApiAliexpress\Core\AliExpressApi;
 use TaxApiAliexpress\Core\AliExpressApiError;
+use TaxApiAliexpress\Core\AliExpressDropOrder;
 use TaxApiAliexpress\Core\AliExpressOrder;
 
 /**
@@ -65,6 +66,20 @@ final class AliExpressClient
         set_transient($cache, $answer, self::ORDER_CACHE);
 
         return $order;
+    }
+
+    /**
+     * Stefan 18.12. (ds.order.create): places one order — only from his click on the purchasing page, after its dry run.
+     *
+     * @param list<array{number: string, quantity: float|int|string}> $rows
+     * @param array<string, mixed>                                     $address
+     * @return list<string> AliExpress's order numbers
+     */
+    public function placeOrder(array $rows, array $address, string $reference, bool $pay): array
+    {
+        $parameters = AliExpressDropOrder::parameters($rows, $address, $reference, $pay);
+
+        return AliExpressDropOrder::numbers($this->call(AliExpressDropOrder::API, $parameters, $this->session()));
     }
 
     /** Turns the code of a grant into tokens and keeps them sealed; returns the account name AliExpress gives, if any. */
