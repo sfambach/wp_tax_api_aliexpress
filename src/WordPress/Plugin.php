@@ -6,6 +6,7 @@ use Taxmod\Core\Description\InputKind;
 use Taxmod\WordPress\Admin\ListPage;
 use TaxApiAliexpress\Core\AliExpressApi;
 use TaxApiAliexpress\Core\AliExpressApiError;
+use TaxApiAliexpress\Core\AliExpressDropOrder;
 
 /**
  * The boundary: AliExpress offers for the purchasing page of Taxmod Stock (filter `taxmod_supplier_offers`, D-1027 E6)
@@ -28,6 +29,8 @@ final class Plugin
     private const CONNECT     = 'taxapialiexpress_connect';
     private const RETURN      = 'taxapialiexpress_return';
     private const STATE       = 'taxapialiexpress_state_';
+    /** The delivery address and «pay at once» for orders over the API (not secret; kept as a plain option). */
+    public const ORDER_OPTION = 'taxmod_aliexpress_order';
 
     public static function boot(): void
     {
@@ -46,6 +49,8 @@ final class Plugin
             }
 
             add_filter('taxmod_supplier_offers', [self::class, 'offers'], 10, 2);
+            // Stefan 18.12. «automatisch bestellen aus Einkaufsliste»: Taxmod Stock asks first with a dry run, places on his click.
+            add_filter('taxmod_supplier_order', [self::class, 'order'], 10, 4);
             // Stufe 2 (Stefan 18.12. «ja vor 1.0»): completes the mail readers' AliExpress proposals and fetches one order on
             // request. No duty row: the platform lists no orders, so new ones still come from the mails (D-965 needs a list).
             add_filter('taxmod_import_sources', static fn (array $sources): array => [...$sources, new AliExpressSource()]);
@@ -104,6 +109,70 @@ final class Plugin
         return $offers;
     }
 
+    /**
+     * `taxmod_supplier_order`: the rows of a shopping list of «AliExpress» as one order. `$dry` answers what would be sent
+     * (items, address, paid or not) and sends nothing; otherwise the order is placed and its numbers come back. Another
+     * merchant's list passes through untouched.
+     *
+     * @param list<array{number: string, quantity: float|int|string, ref?: string}> $rows
+     * @return mixed null (not AliExpress) or array{dry: bool, items?: list<array<string, mixed>>, address?: string, pay?: bool, numbers?: list<string>, errors: list<string>}
+     */
+    public static function order(mixed $answer, string $merchant, array $rows, bool $dry = true, string $reference = ''): mixed
+    {
+        if (strcasecmp(trim($merchant), AliExpressApi::MERCHANT) !== 0 && stripos($merchant, 'aliexpress') === false) {
+            return $answer;
+        }
+
+        $settings = self::orderSettings();
+
+        try {
+            $items   = AliExpressDropOrder::items($rows);
+            $address = AliExpressDropOrder::address($settings['address']);
+
+            if ($dry) {
+                return ['dry' => true, 'items' => $items, 'address' => implode(', ', array_filter([$address['contact_person'], $address['address'], $address['zip'] . ' ' . $address['city'], $address['country']])), 'pay' => $settings['pay'], 'errors' => []];
+            }
+
+            return ['dry' => false, 'numbers' => (new AliExpressClient(new Connection()))->placeOrder($rows, $address, $reference, $settings['pay']), 'errors' => []];
+        } catch (AliExpressApiError $e) {
+            return ['dry' => $dry, 'errors' => [self::message($e)]];
+        }
+    }
+
+    /** @return array{address: array<string, string>, pay: bool} */
+    public static function orderSettings(): array
+    {
+        $kept    = get_option(self::ORDER_OPTION, []);
+        $kept    = is_array($kept) ? $kept : [];
+        $address = [];
+
+        foreach (AliExpressDropOrder::ADDRESS_FIELDS as $field) {
+            $address[$field] = trim((string) ($kept['address'][$field] ?? ''));
+        }
+
+        return ['address' => $address, 'pay' => ! empty($kept['pay'])];
+    }
+
+    /** The delivery address of API orders, one row per field, and «pay at once». */
+    private static function orderRows(): array
+    {
+        $settings = self::orderSettings();
+        $names    = ['contact_person' => __('Name', 'taxapialiexpress'), 'address' => __('Street and number', 'taxapialiexpress'), 'address2' => __('Address line 2', 'taxapialiexpress'),
+            'city' => __('City', 'taxapialiexpress'), 'province' => __('State', 'taxapialiexpress'), 'zip' => __('Postcode', 'taxapialiexpress'), 'country' => __('Country (DE)', 'taxapialiexpress'),
+            'phone_country' => __('Phone country code (+49)', 'taxapialiexpress'), 'mobile_no' => __('Mobile number', 'taxapialiexpress')];
+        $rows     = [];
+
+        foreach ($names as $field => $label) {
+            $id     = 'taxapialiexpress_address_' . $field;
+            $rows[] = ['label' => $label, 'control' => ListPage::field(InputKind::Line, 'taxapialiexpress_address[' . $field . ']', $settings['address'][$field], ['id' => $id, 'size' => 30]), 'for' => $id];
+        }
+
+        $rows[] = ['label' => __('Pay at once', 'taxapialiexpress'), 'control' => ListPage::field(InputKind::Flag, 'taxapialiexpress_pay', $settings['pay'] ? '1' : ''),
+            'hint' => __('Off: the order is placed unpaid and paid in the AliExpress app. Orders are only placed from «Order via API» on the purchasing page, after its preview.', 'taxapialiexpress')];
+
+        return $rows;
+    }
+
     /** The keys (never shown again once stored), the grant and a test search, which writes nothing. */
     private static function render(): string
     {
@@ -147,6 +216,7 @@ final class Plugin
         }
 
         $html .= ListPage::settings($rows);
+        $html .= '<h3>' . esc_html__('Orders via the API', 'taxapialiexpress') . '</h3>' . ListPage::settings(self::orderRows());
         $failed = get_option(AliExpressSource::ERROR_OPTION);
 
         if (is_array($failed) && isset($failed['order'], $failed['message'])) {
@@ -210,6 +280,16 @@ final class Plugin
             }
 
             $app->save([$text('taxapialiexpress_key'), $text('taxapialiexpress_secret')]);
+        }
+
+        if (is_array($post['taxapialiexpress_address'] ?? null)) {
+            $address = [];
+
+            foreach (AliExpressDropOrder::ADDRESS_FIELDS as $field) {
+                $address[$field] = is_string($post['taxapialiexpress_address'][$field] ?? null) ? trim(sanitize_text_field($post['taxapialiexpress_address'][$field])) : '';
+            }
+
+            update_option(self::ORDER_OPTION, ['address' => $address, 'pay' => ! empty($post['taxapialiexpress_pay'])], false);
         }
 
         $code = $text('taxapialiexpress_code');
