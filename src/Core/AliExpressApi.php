@@ -278,6 +278,50 @@ final class AliExpressApi
         return $out;
     }
 
+    /**
+     * The variant texts of a `ds.product.get` answer by their sku id («12000001» → «10pcs»), to name the variant an
+     * order's item has chosen (the order answer carries only its `sku_id`). An answer that cannot be read gives none.
+     *
+     * @param array<string, mixed> $answer
+     * @return array<string, string>
+     */
+    public static function variants(array $answer): array
+    {
+        try {
+            $result = self::body($answer, 'aliexpress_ds_product_get_response');
+        } catch (AliExpressApiError) {
+            return [];
+        }
+
+        $result = is_array($result['result'] ?? null) ? $result['result'] : $result;
+        $skus   = $result['ae_item_sku_info_dtos']['ae_item_sku_info_d_t_o'] ?? [];
+        $out    = [];
+
+        foreach (is_array($skus) ? $skus : [] as $sku) {
+            if (! is_array($sku)) {
+                continue;
+            }
+
+            $names = [];
+
+            foreach ((array) ($sku['ae_sku_property_dtos']['ae_sku_property_d_t_o'] ?? []) as $property) {
+                $value = is_array($property) ? self::first($property, ['property_value_definition_name', 'sku_property_value']) : '';
+
+                if ($value !== '') {
+                    $names[] = $value;
+                }
+            }
+
+            foreach (array_unique(array_filter([self::first($sku, ['sku_id']), self::first($sku, ['id'])])) as $key) {
+                if ($names !== []) {
+                    $out[$key] = implode(' · ', $names);
+                }
+            }
+        }
+
+        return $out;
+    }
+
     /** @return array<string, mixed> */
     private static function offer(string $id, string $title, ?int $stock, string $price, string $currency): array
     {

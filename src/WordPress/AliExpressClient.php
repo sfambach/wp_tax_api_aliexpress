@@ -55,7 +55,10 @@ final class AliExpressClient
         return $offers;
     }
 
-    /** One order, as the platform tells it; kept ten minutes, so the inbox's search and completion ask once. */
+    /**
+     * One order, as the platform tells it, with each item's chosen variant named from its product; kept ten minutes, so
+     * the inbox's search and completion ask once. A product that cannot be read leaves its items without variant.
+     */
     public function order(string $number): AliExpressOrder
     {
         $cache = 'taxali_o_' . md5(trim($number));
@@ -63,8 +66,38 @@ final class AliExpressClient
         $answer = is_array($kept) ? $kept : $this->call(AliExpressOrder::API, AliExpressOrder::query($number), $this->session());
         $order  = AliExpressOrder::fromAnswer($number, $answer);
         set_transient($cache, $answer, self::ORDER_CACHE);
+        $variants = [];
 
-        return $order;
+        foreach ($order->productsWithVariants() as $product) {
+            try {
+                $variants[$product] = AliExpressApi::variants($this->product($product));
+            } catch (AliExpressApiError) {
+                $variants[$product] = [];
+            }
+        }
+
+        return $variants === [] ? $order : $order->withVariants($variants);
+    }
+
+    /**
+     * One product's answer, kept an hour under the same key as its search by product id.
+     *
+     * @return array<string, mixed>
+     */
+    private function product(string $id): array
+    {
+        [$api, $parameters] = AliExpressApi::query($id);
+        $cache              = 'taxali_s_' . md5($api . serialize($parameters));
+        $kept               = get_transient($cache);
+
+        if (is_array($kept)) {
+            return $kept;
+        }
+
+        $answer = $this->call($api, $parameters, $this->session());
+        set_transient($cache, $answer, self::CACHE);
+
+        return $answer;
     }
 
     /** Turns the code of a grant into tokens and keeps them sealed; returns the account name AliExpress gives, if any. */

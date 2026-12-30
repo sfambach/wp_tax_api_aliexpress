@@ -134,6 +134,25 @@ final class AliExpressOrderTest extends TestCase
         AliExpressOrder::fromAnswer(self::NUMBER, ['aliexpress_trade_ds_order_get_response' => ['rsp_code' => 404, 'rsp_msg' => 'order not found']]);
     }
 
+    public function testTheChosenVariantFollowsTheTitle(): void
+    {
+        $answer = $this->answer();
+        $answer['aliexpress_trade_ds_order_get_response']['result']['child_order_list']['aeop_child_order_info'][0]['sku_id'] = '12000002';
+        $order  = AliExpressOrder::fromAnswer(self::NUMBER, $answer);
+
+        self::assertSame(['1005001234567890'], $order->productsWithVariants());
+
+        $named = $order->withVariants(['1005001234567890' => ['12000002' => '50 Stück']]);
+
+        self::assertSame(['10 Stück NE555 DIP-8 Timer IC · 50 Stück', 'DIP-8 IC Sockel Präzision 20 Stück'], array_map(static fn (ProposalLine $l): string => $l->title, $named->proposal()->lines));
+        self::assertSame(['50 Stück', '12000002'], [$named->summary()['items'][0]['variant'], $named->summary()['items'][0]['sku']]);
+        // A mail without items takes the order's items, variant included.
+        $mail = new OrderProposal('AliExpress', self::NUMBER, ProposalKind::Ordered, null, 'EUR', []);
+        self::assertSame('10 Stück NE555 DIP-8 Timer IC · 50 Stück', $named->complete($mail)?->lines[0]->title);
+        // An unknown sku leaves the title as it is.
+        self::assertSame('10 Stück NE555 DIP-8 Timer IC', $order->withVariants(['1005001234567890' => []])->proposal()->lines[0]->title);
+    }
+
     private function order(): AliExpressOrder
     {
         return AliExpressOrder::fromAnswer(self::NUMBER, $this->answer());

@@ -25,7 +25,7 @@ final class AliExpressOrder
     public const PLATFORM = 'AliExpress';
 
     /**
-     * @param list<array{title: string, quantity: float|null, price: string|null, currency: string, product: string}> $items
+     * @param list<array{title: string, quantity: float|null, price: string|null, currency: string, product: string, sku: string, variant: string}> $items
      * @param list<string>                                                                                           $tracking
      * @param list<string>                                                                                           $paths    the answer's field paths, without values
      */
@@ -83,6 +83,8 @@ final class AliExpressOrder
                 'price'    => self::amount($price['amount'] ?? null),
                 'currency' => strtoupper(trim((string) ($price['currency_code'] ?? ''))) ?: $currency,
                 'product'  => trim((string) ($child['product_id'] ?? '')),
+                'sku'      => trim((string) ($child['sku_id'] ?? '')),
+                'variant'  => '',
             ];
         }
 
@@ -106,6 +108,30 @@ final class AliExpressOrder
             preg_match('/^(\d{4}-\d{2}-\d{2})/', $created, $m) === 1 ? $m[1] : null,
             $items, self::amount($total['amount'] ?? null), $currency !== '' ? $currency : ($items[0]['currency'] ?? ''), $tracking, $shipper, $store !== '' ? $store : null,
             self::paths($result));
+    }
+
+    /**
+     * The order with each item's variant named («74HC257 · DIP-16»): the order answer carries only the chosen variant's
+     * `sku_id`, its text stands in the product (`ds.product.get`). Without the variant, five lines of one offer
+     * (74HC595/257/393/590 …) could not be told apart (Stefan 30.12.2026, order 3078915737587970).
+     *
+     * @param array<string, array<string, string>> $variants per product id: sku id → variant text
+     */
+    public function withVariants(array $variants): self
+    {
+        $items = array_map(static function (array $item) use ($variants): array {
+            $item['variant'] = $item['sku'] !== '' ? trim((string) ($variants[$item['product']][$item['sku']] ?? '')) : '';
+
+            return $item;
+        }, $this->items);
+
+        return new self($this->number, $this->status, $this->logistics, $this->date, $items, $this->total, $this->currency, $this->tracking, $this->shipper, $this->store, $this->paths);
+    }
+
+    /** @return list<string> the product ids of items with a chosen variant, each once */
+    public function productsWithVariants(): array
+    {
+        return array_values(array_unique(array_map(static fn (array $item): string => $item['product'], array_filter($this->items, static fn (array $item): bool => $item['product'] !== '' && $item['sku'] !== ''))));
     }
 
     /** Where the order stands, as the inbox knows kinds: cancelled, delivered, shipped (with a parcel number) or ordered. */
@@ -137,7 +163,7 @@ final class AliExpressOrder
             'shop'      => $this->store,
             'tracking'  => $this->tracking,
             'shipper'   => $this->shipper,
-            'items'     => array_map(static fn (array $item): array => ['title' => $item['title'], 'quantity' => $item['quantity'], 'price' => $item['price'], 'currency' => $item['currency'], 'product' => $item['product']], $this->items),
+            'items'     => array_map(static fn (array $item): array => ['title' => $item['title'], 'variant' => $item['variant'], 'sku' => $item['sku'], 'quantity' => $item['quantity'], 'price' => $item['price'], 'currency' => $item['currency'], 'product' => $item['product']], $this->items),
             'fields'    => $this->paths,
         ];
     }
@@ -145,7 +171,7 @@ final class AliExpressOrder
     /** The order as a proposal of its own, for «Fetch this order». */
     public function proposal(): OrderProposal
     {
-        $lines = array_map(fn (array $item): ProposalLine => new ProposalLine($item['title'], $item['quantity'], $this->priceIn($item), $item['product'] !== '' ? $item['product'] : null), $this->items);
+        $lines = array_map(fn (array $item): ProposalLine => new ProposalLine(self::titled($item['title'], $item['variant']), $item['quantity'], $this->priceIn($item), $item['product'] !== '' ? $item['product'] : null), $this->items);
 
         return new OrderProposal(self::PLATFORM, $this->number, $this->kind(), $this->date, $this->currency !== '' ? $this->currency : 'EUR', $lines,
             total: $this->total, counterparty: $this->store, trackingNumbers: $this->tracking, source: 'aliexpress', shipper: $this->shipper);
@@ -185,7 +211,7 @@ final class AliExpressOrder
             $item = $free[$at];
             unset($free[$at]);
             $price   = $this->priceIn($item);
-            $lines[] = new ProposalLine($line->title, $line->quantity ?? $item['quantity'], $price ?? $line->unitPrice, $line->articleNumber ?? ($item['product'] !== '' ? $item['product'] : null), $line->imageUrl);
+            $lines[] = new ProposalLine(self::titled($line->title, $item['variant']), $line->quantity ?? $item['quantity'], $price ?? $line->unitPrice, $line->articleNumber ?? ($item['product'] !== '' ? $item['product'] : null), $line->imageUrl);
             $found  += $price === null ? 0 : 1;
         }
 
@@ -218,7 +244,7 @@ final class AliExpressOrder
     private function filled(OrderProposal $proposal): OrderProposal
     {
         $row             = $proposal->toArray();
-        $row['lines']    = array_map(fn (array $item): array => (new ProposalLine($item['title'], $item['quantity'], $this->priceIn($item), $item['product'] !== '' ? $item['product'] : null))->toArray(), $this->items);
+        $row['lines']    = array_map(fn (array $item): array => (new ProposalLine(self::titled($item['title'], $item['variant']), $item['quantity'], $this->priceIn($item), $item['product'] !== '' ? $item['product'] : null))->toArray(), $this->items);
         $row['total']    = $this->total ?? $proposal->total;
         $row['currency'] = $this->currency !== '' ? $this->currency : $proposal->currency;
         $row['order_date']   = $proposal->orderDate ?? $this->date;
@@ -227,6 +253,15 @@ final class AliExpressOrder
         $row['shipper']      = $proposal->shipper ?? $this->shipper;
 
         return OrderProposal::fromArray($row);
+    }
+
+    /**
+     * A line's title with the chosen variant behind it, as the AliExpress export has it («Titel · Variante»), once: the
+     * purchase text is where the variant lives (the material's description is not, 2026-11-15).
+     */
+    private static function titled(string $title, string $variant): string
+    {
+        return $variant === '' || mb_stripos($title, $variant) !== false ? $title : trim($title . ' · ' . $variant);
     }
 
     /** @param array{price: string|null, currency: string} $item */
