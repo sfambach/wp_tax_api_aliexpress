@@ -87,6 +87,12 @@ final class AliExpressApiTest extends TestCase
     }
 
     /** @return array<string, mixed> */
+    public function testTheVariantsOfAProductAreNamedBySkuId(): void
+    {
+        self::assertSame(['12000001' => '10pcs', '12000002' => '50 Stück'], AliExpressApi::variants($this->fixture('product-get.json')));
+        self::assertSame([], AliExpressApi::variants(['error_response' => ['msg' => 'nope']]));
+    }
+
     private function fixture(string $name): array
     {
         return json_decode((string) file_get_contents(__DIR__ . '/fixtures/' . $name), true, 512, JSON_THROW_ON_ERROR);
